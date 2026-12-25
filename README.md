@@ -22,3 +22,10 @@ For create and update requests, send a JSON body and an `X-Client-Timezone` head
 | DELETE | `/api/applications/:id` | Delete an application. |
 
 Errors use `{ "message": "...", "errors": null }`; validation and request errors include details in `errors`.
+
+## Frontend setup
+
+1. In a separate terminal, open `client` and run `npm install`.
+2. Start the backend with the steps above, then run `npm run dev` from `client`.
+3. Open the Vite URL shown in the terminal (usually `http://localhost:5173`). Vite proxies `/api` requests to the backend at `http://localhost:5000`.
+4. To create a production build, run `npm run build` from `client`.
