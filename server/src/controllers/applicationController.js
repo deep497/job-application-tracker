@@ -154,7 +154,7 @@ const updateApplication = asyncHandler(async (req, res) => {
   validateId(req.params.id);
   const update = prepareBody(req.body, req.get('X-Client-Timezone'));
   const application = await Application.findByIdAndUpdate(req.params.id, update, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
     context: 'query',
   });
