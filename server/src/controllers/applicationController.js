@@ -70,7 +70,6 @@ function prepareBody(body, timeZone) {
     throw httpError(400, 'Request body must be a JSON object');
   }
 
-  const localToday = getLocalToday(timeZone);
   const allowedFields = ['company', 'role', 'status', 'appliedDate', 'jobLink', 'notes'];
   const update = {};
 
@@ -81,11 +80,12 @@ function prepareBody(body, timeZone) {
   }
 
   if (Object.prototype.hasOwnProperty.call(update, 'appliedDate')) {
+    const localToday = getLocalToday(timeZone);
     update.appliedDate = normalizeAppliedDate(update.appliedDate, localToday);
   }
 
   if (update.jobLink === '') {
-    update.jobLink = undefined;
+    update.jobLink = null;
   }
 
   return update;

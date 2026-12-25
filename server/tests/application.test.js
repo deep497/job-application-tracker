@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import app from '../app.js';
+import errorHandler from '../src/middleware/errorHandler.js';
 
 const Application = mongoose.model('Application');
 
@@ -38,12 +39,35 @@ describe('Application API', () => {
     const response = await request(app)
       .post('/api/applications')
       .set('X-Client-Timezone', timezone)
-      .send({ ...validApplication, status: undefined });
+      .send({
+        ...validApplication,
+        company: '  Acme Inc  ',
+        status: undefined,
+      });
 
     expect(response.status).toBe(201);
     expect(response.body.company).toBe('Acme Inc');
     expect(response.body.status).toBe('Applied');
     expect(response.body.appliedDate).toBe('2020-05-15');
+  });
+
+  it('accepts today in the timezone sent by the client', async () => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const today = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    const localDate = `${today.year}-${today.month}-${today.day}`;
+
+    const response = await request(app)
+      .post('/api/applications')
+      .set('X-Client-Timezone', timezone)
+      .send({ ...validApplication, appliedDate: localDate });
+
+    expect(response.status).toBe(201);
+    expect(response.body.appliedDate).toBe(localDate);
   });
 
   it('rejects missing required fields with validation details', async () => {
@@ -68,6 +92,23 @@ describe('Application API', () => {
     expect(response.status).toBe(400);
     expect(response.body.errors).toEqual(
       expect.arrayContaining([expect.objectContaining({ field: 'status' })])
+    );
+  });
+
+  it('rejects fields outside their length and URL constraints', async () => {
+    const response = await request(app)
+      .post('/api/applications')
+      .set('X-Client-Timezone', timezone)
+      .send({
+        ...validApplication,
+        company: 'C'.repeat(101),
+        jobLink: 'javascript:alert(1)',
+        notes: 'N'.repeat(501),
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors.map((error) => error.field)).toEqual(
+      expect.arrayContaining(['company', 'jobLink', 'notes'])
     );
   });
 
@@ -97,6 +138,21 @@ describe('Application API', () => {
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(1);
     expect(response.body[0].company).toBe('Acme (North)');
+  });
+
+  it('searches role text literally without treating regex characters as operators', async () => {
+    await Application.create([
+      { ...validApplication, company: 'First Co', role: 'C++ (Platform)' },
+      { ...validApplication, company: 'Second Co', role: 'Cxx Platform' },
+    ]);
+
+    const response = await request(app)
+      .get('/api/applications')
+      .query({ search: 'C++ (Platform)' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toHaveLength(1);
+    expect(response.body[0].company).toBe('First Co');
   });
 
   it('returns counts for every status', async () => {
@@ -133,6 +189,59 @@ describe('Application API', () => {
     expect(unchanged.status).toBe('Applied');
   });
 
+  it('updates a valid application and returns the saved values', async () => {
+    const application = await Application.create(validApplication);
+
+    const response = await request(app)
+      .put(`/api/applications/${application.id}`)
+      .set('X-Client-Timezone', timezone)
+      .send({ company: 'Updated Co', status: 'Interview' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.company).toBe('Updated Co');
+    expect(response.body.status).toBe('Interview');
+    expect(response.body.role).toBe(validApplication.role);
+  });
+
+  it('allows a partial update without a timezone when the date is unchanged', async () => {
+    const application = await Application.create(validApplication);
+
+    const response = await request(app)
+      .put(`/api/applications/${application.id}`)
+      .send({ company: 'Updated Co' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.company).toBe('Updated Co');
+    expect(response.body.appliedDate).toBe(validApplication.appliedDate);
+  });
+
+  it('clears an existing job link when updated with an empty value', async () => {
+    const application = await Application.create({
+      ...validApplication,
+      jobLink: 'https://example.com/job',
+    });
+
+    const response = await request(app)
+      .put(`/api/applications/${application.id}`)
+      .set('X-Client-Timezone', timezone)
+      .send({ jobLink: '' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.jobLink).toBeNull();
+    const savedApplication = await Application.findById(application.id);
+    expect(savedApplication.jobLink).toBeNull();
+  });
+
+  it('gets an existing application by id', async () => {
+    const application = await Application.create(validApplication);
+
+    const response = await request(app).get(`/api/applications/${application.id}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body._id).toBe(application.id);
+    expect(response.body.company).toBe(validApplication.company);
+  });
+
   it('rejects a malformed application id with 400', async () => {
     const response = await request(app).get('/api/applications/not-an-id');
 
@@ -154,6 +263,41 @@ describe('Application API', () => {
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({ message: 'Application not found', errors: null });
+  });
+
+  it('returns 404 for an unknown application route', async () => {
+    const response = await request(app).get('/api/unknown');
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ message: 'Route not found', errors: null });
+  });
+
+  it('returns a structured 413 response for oversized JSON', async () => {
+    const response = await request(app)
+      .post('/api/applications')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ value: 'x'.repeat(110000) }));
+
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      message: 'Request body is too large',
+      errors: null,
+    });
+  });
+
+  it('does not expose unexpected server error messages', () => {
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+
+    errorHandler(new Error('Database credentials or query details'), {}, response, vi.fn());
+
+    expect(response.status).toHaveBeenCalledWith(500);
+    expect(response.json).toHaveBeenCalledWith({
+      message: 'Internal server error',
+      errors: null,
+    });
+    expect(logError).toHaveBeenCalledOnce();
+    logError.mockRestore();
   });
 
   it('deletes an application', async () => {

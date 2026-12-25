@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 
+function getLocalDate() {
+  const now = new Date();
+  const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return localTime.toISOString().slice(0, 10);
+}
+
 const emptyForm = {
   company: '',
   role: '',
   status: 'Applied',
-  appliedDate: new Date().toLocaleDateString('en-CA'),
+  appliedDate: getLocalDate(),
   jobLink: '',
   notes: '',
 };
-
-const fields = ['company', 'role', 'status', 'appliedDate', 'jobLink', 'notes'];
 
 function getFormValues(application) {
   if (!application) return emptyForm;

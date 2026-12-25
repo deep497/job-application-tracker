@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   deleteApplication,
   getApplications,
@@ -30,27 +30,43 @@ export default function ApplicationsPage() {
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
+  const latestLoad = useRef(0);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal) => {
+    const loadId = ++latestLoad.current;
     setLoading(true);
     setError('');
     try {
       const [applicationData, statsData] = await Promise.all([
-        getApplications({ search, status }),
-        getStats(),
+        getApplications({ search, status, signal }),
+        getStats({ signal }),
       ]);
+      if (signal?.aborted || loadId !== latestLoad.current) return;
       setApplications(applicationData);
       setCounts(statsData);
     } catch (requestError) {
+      if (
+        signal?.aborted ||
+        requestError.name === 'AbortError' ||
+        loadId !== latestLoad.current
+      ) {
+        return;
+      }
       setError(requestError.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && loadId === latestLoad.current) {
+        setLoading(false);
+      }
     }
   }, [search, status]);
 
   useEffect(() => {
-    const timer = window.setTimeout(loadData, 250);
-    return () => window.clearTimeout(timer);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => loadData(controller.signal), 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [loadData]);
 
   async function submitApplication(values) {
@@ -134,7 +150,7 @@ export default function ApplicationsPage() {
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
-            <button type="button" onClick={loadData} aria-label="Retry request">Retry</button>
+            <button type="button" onClick={() => loadData()} aria-label="Retry request">Retry</button>
           </div>
         )}
 

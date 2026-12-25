@@ -29,3 +29,7 @@ Errors use `{ "message": "...", "errors": null }`; validation and request errors
 2. Start the backend with the steps above, then run `npm run dev` from `client`.
 3. Open the Vite URL shown in the terminal (usually `http://localhost:5173`). Vite proxies `/api` requests to the backend at `http://localhost:5000`.
 4. To create a production build, run `npm run build` from `client`.
+
+## Known limitations
+
+- The application list and status counts use the full collection without pagination. This is sufficient for the assessment-sized dataset, but large collections may increase response time and memory use.

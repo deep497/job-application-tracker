@@ -19,16 +19,16 @@ async function request(path, options = {}) {
   return data;
 }
 
-export function getApplications({ search = '', status = '' } = {}) {
+export function getApplications({ search = '', status = '', signal } = {}) {
   const query = new URLSearchParams();
   if (search.trim()) query.set('search', search.trim());
   if (status) query.set('status', status);
   const suffix = query.toString();
-  return request(suffix ? `${baseUrl}?${suffix}` : baseUrl);
+  return request(suffix ? `${baseUrl}?${suffix}` : baseUrl, { signal });
 }
 
-export function getStats() {
-  return request(`${baseUrl}/stats`);
+export function getStats({ signal } = {}) {
+  return request(`${baseUrl}/stats`, { signal });
 }
 
 export function saveApplication(application, id) {
