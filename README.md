@@ -138,25 +138,17 @@ Planned the tracker features, Application fields and rules, folder layout, and A
 
 Implemented the Express and Mongoose API, database configuration, application validation, search, filters, status counts, and centralized errors.
 
-**What I verified:**
-
 ### React frontend
 
 Implemented the Vite application page, reusable form and list components, fetch API module, development proxy, and responsive CSS.
-
-**What I verified:**
 
 ### Review and debugging with tests
 
 Added API regression tests and fixed issues found during review, including error statuses, partial updates, and clearing job links.
 
-**What I verified:**
-
 ### Dependency upgrades
 
 Updated backend dependencies following the dependency audit and adjusted the Mongoose update option for the upgraded version.
-
-**What I verified:**
 
 ## Known limitations
 
